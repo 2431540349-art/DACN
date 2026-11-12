@@ -5,6 +5,11 @@ import LoginPage from ".";
 
 const navigate = vi.fn();
 const changeLanguage = vi.fn();
+const loginConfig = vi.hoisted(() => ({
+  clearAuthToken: vi.fn(),
+  setAuthToken: vi.fn(),
+}));
+const searchParamsState = vi.hoisted(() => ({ value: "" }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -19,8 +24,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("react-router-dom", () => ({
   useNavigate: () => navigate,
-  useSearchParams: () => [new URLSearchParams()],
+  useSearchParams: () => [new URLSearchParams(searchParamsState.value)],
 }));
+
+vi.mock("../../api/config", () => loginConfig);
 
 vi.mock("../../api/modules/auth", () => ({
   authApi: {
@@ -48,6 +55,7 @@ describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    searchParamsState.value = "";
   });
 
   it("resumes login after accepting terms in Hub mode", async () => {
@@ -139,6 +147,19 @@ describe("LoginPage", () => {
     expect(
       screen.queryByRole("button", { name: "login.switchLanguage" }),
     ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "login.submit" })).toBeEnabled();
+  });
+
+  it("clears a remembered login when the local launcher forces sign-in", async () => {
+    searchParamsState.value = "forceLogin=1";
+    vi.mocked(authApi.getStatus).mockResolvedValue({
+      enabled: true,
+      has_users: true,
+    });
+
+    render(<LoginPage />);
+
+    await waitFor(() => expect(loginConfig.clearAuthToken).toHaveBeenCalledOnce());
     expect(screen.getByRole("button", { name: "login.submit" })).toBeEnabled();
   });
 });

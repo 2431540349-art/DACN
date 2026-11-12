@@ -23,6 +23,12 @@ describe("sidebarStore", () => {
       "core.agent-config",
       "core.models",
       "core.marketplace",
+      "core.learning-ask",
+      "core.learning-explain",
+      "core.learning-practice",
+      "core.learning-plan",
+      "core.learning-progress",
+      "core.learning-materials",
     ]);
   });
 

@@ -188,6 +188,13 @@
   },
   "nav": {
     "chat": "Chat",
+    "learningTutor": "Tutor de IA",
+    "learningAsk": "Perguntar",
+    "learningExplain": "Explicar exercício",
+    "learningPractice": "Praticar",
+    "learningPlan": "Plano de estudos",
+    "learningProgress": "Progresso",
+    "learningMaterials": "Materiais de estudo",
     "import": "Importar",
     "files": "Arquivos",
     "control": "Controle",

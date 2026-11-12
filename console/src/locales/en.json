@@ -210,6 +210,13 @@
   "nav": {
     "moreFunctions": "More",
     "chat": "Chat",
+    "learningTutor": "AI Tutor",
+    "learningAsk": "Ask a question",
+    "learningExplain": "Explain an exercise",
+    "learningPractice": "Practice",
+    "learningPlan": "Study plan",
+    "learningProgress": "Progress",
+    "learningMaterials": "Study materials",
     "files": "Files",
     "control": "Control",
     "channels": "Channels",

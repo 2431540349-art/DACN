@@ -31,6 +31,8 @@
 
 Trợ lý AI cá nhân của bạn — triển khai cục bộ hoặc trên đám mây, mở rộng bằng Skills & Plugins, kết nối trên mọi kênh.
 
+Muốn tìm hiểu kiến trúc và luồng xử lý hiện tại từ mã nguồn? Xem [Tài liệu kiến trúc QwenPaw](README_KIEN_TRUC_QWENPAW.md).
+
 | | |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Không bao giờ quên**                       | Bộ nhớ ba lớp — ngữ cảnh làm việc trực tiếp, lịch sử nguyên văn đầy đủ và cơ sở tri thức cá nhân tự tiến hóa được vận hành bởi [ReMe](https://github.com/agentscope-ai/ReMe). Hội thoại và tài liệu liên tục được chuyển thành bộ nhớ Markdown dễ đọc, chỉnh sửa, tìm kiếm và liên kết với nhau. |

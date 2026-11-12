@@ -380,6 +380,43 @@ QwenPaw also provides the **QwenPaw-Flash** series — purpose-trained 2B / 4B /
 | **Ollama**           | Cross-platform (requires Ollama service) | Install and start Ollama; set context length ≥ 32k. |
 | **LM Studio**        | Cross-platform (requires LM Studio)      | Install and start LM Studio; enable Local Server. |
 
+## Student Learning Tutor (Experimental)
+
+The Console includes an experimental **AI Tutor** workspace for high-school
+students. It shares the QwenPaw login, so there is no second sign-in inside
+the tutor. Questions, pasted study materials, practice results, and study
+plans are associated with the local account and stored in SQLite under the
+QwenPaw working directory.
+
+The tutor calls the currently configured QwenPaw model directly, without
+exposing the agent's tools. Students can ask questions, request step-by-step
+exercise explanations, generate and submit multiple-choice practice sets,
+create a study plan, and review topic-level progress. Pasted notes can be
+retrieved as relevant context for answers and practice generation; answers
+remain model-generated and should be checked against course materials.
+
+For a local Windows development run, install the Python package and Console
+dependencies once, then launch both the authenticated backend and the Console
+development server with `python app.py`:
+
+```powershell
+# One-time setup
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+Set-Location console
+npm ci
+Set-Location ..
+
+# Start the local app
+python app.py
+```
+
+The launcher binds to `127.0.0.1`, enables QwenPaw authentication, and opens
+the login page. The first run lets you create the local QwenPaw account; later
+runs ask you to sign in again. This local setup uses QwenPaw's single-account
+authentication model and does not expose the app to the network.
+
 ---
 
 ## Security Features

@@ -188,6 +188,13 @@
   },
   "nav": {
     "chat": "Chat",
+    "learningTutor": "Tutor AI",
+    "learningAsk": "Tanya materi",
+    "learningExplain": "Jelaskan soal",
+    "learningPractice": "Latihan",
+    "learningPlan": "Rencana belajar",
+    "learningProgress": "Progres",
+    "learningMaterials": "Materi belajar",
     "import": "Impor",
     "files": "File",
     "control": "Kontrol",

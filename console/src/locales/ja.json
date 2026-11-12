@@ -186,6 +186,13 @@
   },
   "nav": {
     "chat": "チャット",
+    "learningTutor": "AI家庭教師",
+    "learningAsk": "質問する",
+    "learningExplain": "問題解説",
+    "learningPractice": "演習",
+    "learningPlan": "学習計画",
+    "learningProgress": "学習状況",
+    "learningMaterials": "学習資料",
     "import": "インポート",
     "files": "ファイル",
     "control": "コントロール",

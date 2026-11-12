@@ -19,6 +19,7 @@ import type { Route } from "../../plugins/registry/types";
 
 // Lazy pages
 const ChatPage = lazyImportWithRetry("../../pages/Chat");
+const LearningTutorPage = lazyImportWithRetry("../../pages/LearningTutor");
 const ChannelsPage = lazyImportWithRetry("../../pages/Control/Channels");
 const SessionsPage = lazyImportWithRetry("../../pages/Control/Sessions");
 const InboxPage = lazyImportWithRetry("../../pages/Inbox");
@@ -68,6 +69,37 @@ function ACPRedirect() {
 export const BUILTIN_ROUTES: Route[] = [
   { id: "core.root", path: "/", component: DefaultRedirect },
   { id: "core.chat", path: "/chat/*", component: ChatPage },
+  { id: "core.learning-tutor", path: "/learning", component: LearningTutorPage },
+  {
+    id: "core.learning-ask",
+    path: "/learning/ask",
+    component: LearningTutorPage,
+  },
+  {
+    id: "core.learning-explain",
+    path: "/learning/explain",
+    component: LearningTutorPage,
+  },
+  {
+    id: "core.learning-practice",
+    path: "/learning/practice",
+    component: LearningTutorPage,
+  },
+  {
+    id: "core.learning-plan",
+    path: "/learning/plan",
+    component: LearningTutorPage,
+  },
+  {
+    id: "core.learning-progress",
+    path: "/learning/progress",
+    component: LearningTutorPage,
+  },
+  {
+    id: "core.learning-materials",
+    path: "/learning/materials",
+    component: LearningTutorPage,
+  },
   {
     id: "core.settings-center",
     path: "/settings/*",

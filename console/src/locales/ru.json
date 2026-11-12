@@ -186,6 +186,13 @@
   },
   "nav": {
     "chat": "Чат",
+    "learningTutor": "ИИ-репетитор",
+    "learningAsk": "Задать вопрос",
+    "learningExplain": "Разбор задачи",
+    "learningPractice": "Практика",
+    "learningPlan": "План обучения",
+    "learningProgress": "Прогресс",
+    "learningMaterials": "Учебные материалы",
     "import": "Импорт",
     "files": "Файлы",
     "control": "Управление",

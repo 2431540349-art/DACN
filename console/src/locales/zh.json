@@ -210,6 +210,13 @@
   "nav": {
     "moreFunctions": "更多功能",
     "chat": "聊天",
+    "learningTutor": "AI 导师",
+    "learningAsk": "知识问答",
+    "learningExplain": "题目讲解",
+    "learningPractice": "练习",
+    "learningPlan": "学习计划",
+    "learningProgress": "学习进度",
+    "learningMaterials": "学习资料",
     "files": "文件",
     "control": "控制",
     "channels": "频道",

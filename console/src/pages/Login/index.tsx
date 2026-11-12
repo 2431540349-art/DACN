@@ -12,7 +12,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { authApi } from "../../api/modules/auth";
-import { setAuthToken } from "../../api/config";
+import { clearAuthToken, setAuthToken } from "../../api/config";
 import { useTheme } from "../../contexts/ThemeContext";
 import { getPostLoginHref } from "../../utils/navigationMode";
 import styles from "./index.module.less";
@@ -38,6 +38,7 @@ export default function LoginPage() {
   } | null>(null);
   const { message } = useAppMessage();
   const rawRedirect = searchParams.get("redirect") || "/chat";
+  const forceLogin = searchParams.get("forceLogin") === "1";
   const redirect =
     rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
       ? rawRedirect
@@ -54,6 +55,12 @@ export default function LoginPage() {
     },
     [navigate],
   );
+
+  useEffect(() => {
+    if (forceLogin) {
+      clearAuthToken();
+    }
+  }, [forceLogin]);
 
   useEffect(() => {
     authApi

@@ -188,6 +188,13 @@
   },
   "nav": {
     "chat": "Trò chuyện",
+    "learningTutor": "Học tập",
+    "learningAsk": "Hỏi đáp",
+    "learningExplain": "Giải bài",
+    "learningPractice": "Luyện tập",
+    "learningPlan": "Kế hoạch học",
+    "learningProgress": "Tiến độ",
+    "learningMaterials": "Tài liệu học",
     "import": "Nhập dữ liệu",
     "files": "Tệp",
     "control": "Điều khiển",

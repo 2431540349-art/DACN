@@ -12,6 +12,12 @@ export const DEFAULT_FOCUS_ITEM_IDS = [
   "core.agent-config",
   "core.models",
   "core.marketplace",
+  "core.learning-ask",
+  "core.learning-explain",
+  "core.learning-practice",
+  "core.learning-plan",
+  "core.learning-progress",
+  "core.learning-materials",
 ];
 
 interface SidebarStoreState {
@@ -35,10 +41,14 @@ function loadFocusItemIds(): string[] {
     if (!stored) return [...DEFAULT_FOCUS_ITEM_IDS];
     const parsed: unknown = JSON.parse(stored);
     if (!Array.isArray(parsed)) return [...DEFAULT_FOCUS_ITEM_IDS];
-    return parsed.filter(
+    const saved = parsed.filter(
       (itemId): itemId is string =>
         typeof itemId === "string" && !isFixedSidebarItemId(itemId),
     );
+    const learningShortcuts = DEFAULT_FOCUS_ITEM_IDS.filter((itemId) =>
+      itemId.startsWith("core.learning-"),
+    );
+    return [...new Set([...saved, ...learningShortcuts])];
   } catch {
     return [...DEFAULT_FOCUS_ITEM_IDS];
   }
