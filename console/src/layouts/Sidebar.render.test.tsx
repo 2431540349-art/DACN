@@ -325,6 +325,19 @@ const modelsItem = {
   label: "Models",
   route: "core.models",
 };
+const learningItems = [
+  ["core.learning-ask", "Hỏi đáp"],
+  ["core.learning-explain", "Giải bài"],
+  ["core.learning-practice", "Luyện tập"],
+  ["core.learning-plan", "Kế hoạch học"],
+  ["core.learning-progress", "Tiến độ"],
+  ["core.learning-materials", "Tài liệu học"],
+].map(([id, label]) => ({
+  id,
+  location: "primary.agentScoped",
+  label,
+  route: id,
+}));
 
 describe("Sidebar", () => {
   it("shows a local identity capsule when authentication is disabled", () => {
@@ -345,6 +358,7 @@ describe("Sidebar", () => {
       { id: "core.inbox", path: "/inbox" },
       { id: "core.models", path: "/models" },
       { id: "core.chat", path: "/chat" },
+      ...learningItems.map(({ id }) => ({ id, path: `/${id}` })),
     ];
     mocks.authStatus = { enabled: false, mode: "normal" };
     mocks.inboxEvents = [];
@@ -386,7 +400,7 @@ describe("Sidebar", () => {
   });
 
   it("cycles collapsed, compact and detailed tools without folding on navigation", () => {
-    localStorage.removeItem("qwenpaw_sidebar_tools_mode");
+    localStorage.setItem("qwenpaw_sidebar_tools_mode", "0");
     renderSidebar();
     expect(
       screen.queryByRole("button", { name: "Workspace" }),
@@ -452,6 +466,28 @@ describe("Sidebar", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible(),
     );
+  });
+
+  it("shows all learning shortcuts by default when no tools preference is saved", () => {
+    localStorage.removeItem("qwenpaw_sidebar_tools_mode");
+    mocks.menuItems = [...mocks.menuItems, ...learningItems];
+
+    renderSidebar();
+
+    for (const { label } of learningItems) {
+      expect(screen.getByRole("button", { name: label })).toBeVisible();
+    }
+  });
+
+  it("keeps learning shortcuts visible when the tools panel is collapsed", () => {
+    localStorage.setItem("qwenpaw_sidebar_tools_mode", "0");
+    mocks.menuItems = [...mocks.menuItems, ...learningItems];
+
+    renderSidebar();
+
+    for (const { label } of learningItems) {
+      expect(screen.getByRole("button", { name: label })).toBeVisible();
+    }
   });
 
   it("renders the unified desktop sidebar with agent and settings menus", async () => {

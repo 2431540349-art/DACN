@@ -12,6 +12,7 @@ export const DEFAULT_FOCUS_ITEM_IDS = [
   "core.agent-config",
   "core.models",
   "core.marketplace",
+  "core.learning-tutor",
   "core.learning-ask",
   "core.learning-explain",
   "core.learning-practice",

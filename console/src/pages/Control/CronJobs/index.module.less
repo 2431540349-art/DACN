@@ -81,6 +81,99 @@
   gap: 12px;
   margin: 0 16px 24px;
 }
+
+.studyPlanReminderPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 16px 24px;
+  padding: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: 20px;
+  background: var(--app-surface);
+
+  h2 {
+    margin: 0;
+    color: var(--app-text);
+    font-size: 1rem;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: var(--app-text-secondary);
+    font-size: 0.875rem;
+  }
+}
+
+.studyPlanReminderHeader,
+.studyPlanReminderItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.studyPlanReminderTime,
+.studyPlanReminderTarget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-text-secondary);
+  font-size: 0.875rem;
+
+  input,
+  select {
+    min-height: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--app-border);
+    border-radius: 8px;
+    color: var(--app-text);
+    background: var(--app-surface);
+  }
+}
+
+.studyPlanReminderTarget {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.studyPlanReminderList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.studyPlanReminderItem {
+  padding: 12px 0;
+  border-top: 1px solid var(--app-border-subtle);
+
+  strong {
+    color: var(--app-text);
+  }
+
+  small {
+    display: block;
+    margin-top: 6px;
+    color: var(--app-text-tertiary);
+  }
+}
+
+.studyPlanReminderFeedback {
+  color: var(--app-success-text) !important;
+}
+
+.studyPlanReminderError {
+  color: var(--app-error-text) !important;
+}
+
+@media (max-width: 640px) {
+  .studyPlanReminderHeader,
+  .studyPlanReminderItem {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
 .calendarScope {
   color: var(--app-text-secondary);
   font-size: 0.8125rem;
@@ -204,10 +297,61 @@
 }
 
 .calendarCellDate {
+  display: block;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
   font-size: 13px;
   font-weight: 500;
   color: var(--app-text);
   margin-bottom: 6px;
+}
+
+.studyCalendarList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.studyCalendarItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 10px;
+  background: var(--app-surface-subtle);
+
+  strong {
+    color: var(--app-text);
+  }
+
+  span,
+  small {
+    color: var(--app-text-secondary);
+  }
+}
+
+.studyCalendarTime {
+  color: var(--app-accent-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.studyCalendarComplete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-end;
+  cursor: pointer;
+
+  input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--app-accent);
+  }
 }
 
 .calendarEvents {

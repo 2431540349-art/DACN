@@ -50,6 +50,7 @@ import {
   ClipboardList as LearningPracticeIcon,
   Lightbulb as LearningExplainIcon,
   MessageCircleQuestion as LearningAskIcon,
+  GraduationCap as LearningTutorIcon,
   Wifi as SparkWifiLine,
 } from "lucide-react";
 import i18next from "../../i18n";
@@ -80,9 +81,17 @@ export const BUILTIN_MENU: MenuItem[] = [
     order: 15,
   },
   {
+    id: "core.learning-tutor",
+    location: "primary.agentScoped",
+    label: navLabel("nav.learningTutor", "Học tập"),
+    icon: LearningTutorIcon,
+    route: "core.learning-tutor",
+    order: 16,
+  },
+  {
     id: "core.learning-ask",
     location: "primary.agentScoped",
-    label: navLabel("nav.learningAsk", "Hỏi đáp"),
+    label: navLabel("nav.learningAsk", "Ôn tập"),
     icon: LearningAskIcon,
     route: "core.learning-ask",
     order: 16,

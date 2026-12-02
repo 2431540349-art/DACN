@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
@@ -149,6 +151,49 @@ def test_qwenpaw_bearer_token_identifies_user_without_middleware_state(
 
     assert response.status_code == 200
     assert response.json()["username"] == "local-student"
+
+
+def test_chat_review_articles_generate_once_per_daily_chat_question(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, token = _register(client, "review-student")
+    generated_prompts: list[str] = []
+
+    async def fake_generate(_request, prompt: str) -> str:
+        generated_prompts.append(prompt)
+        return "Kiến thức trọng tâm\nVí dụ minh họa"
+
+    monkeypatch.setattr(learning_api, "_generate_text", fake_generate)
+    asked_at = datetime.now().astimezone()
+    payload = {
+        "day": asked_at.date().isoformat(),
+        "questions": [
+            {
+                "chat_id": "chat-1",
+                "message_id": "message-1",
+                "asked_at": asked_at.isoformat(),
+                "question": "Quang hợp diễn ra như thế nào?",
+            },
+        ],
+    }
+    headers = {"X-Student-Token": token}
+
+    first = client.post(
+        "/learning/review-articles",
+        headers=headers,
+        json=payload,
+    )
+    second = client.post(
+        "/learning/review-articles/today",
+        headers=headers,
+        json=payload,
+    )
+
+    assert first.status_code == 200
+    assert first.json()["articles"][0]["question"] == payload["questions"][0]["question"]
+    assert second.json()["articles"] == first.json()["articles"]
+    assert len(generated_prompts) == 1
 
 
 def test_qwenpaw_username_reuses_existing_learning_account(tmp_path) -> None:
@@ -315,3 +360,113 @@ def test_study_plan_schedule_is_validated_and_owner_scoped(
     )
     assert completed.status_code == 200
     assert completed.json()["tasks"][0]["completed"] is True
+
+
+def test_study_pack_uses_selected_plan_tasks_and_saves_quiz(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    student_id, token = _register(client, "study-pack-student")
+    _, other_token = _register(client, "study-pack-other")
+    store = learning_api._learning_store()
+    plan = store.create_plan(
+        student_id,
+        "Toán",
+        11,
+        "Ôn đạo hàm",
+        [
+            {
+                "date": "2026-11-13",
+                "title": "Quy tắc đạo hàm",
+                "focus": "Nắm các quy tắc cơ bản",
+                "activity": "Giải bài mẫu",
+                "minutes": 30,
+                "completed": False,
+                "completed_at": None,
+            },
+            {
+                "date": "2026-11-14",
+                "title": "Ứng dụng đạo hàm",
+                "focus": "Tìm cực trị",
+                "activity": "Làm bài tập",
+                "minutes": 30,
+                "completed": False,
+                "completed_at": None,
+            },
+        ],
+    )
+    prompts: list[str] = []
+    generated_questions = [
+        {
+            "prompt": f"Câu {index + 1}",
+            "options": ["A", "B", "C", "D"],
+            "correct_index": 1,
+            "explanation": "Giải thích đáp án.",
+        }
+        for index in range(5)
+    ]
+
+    async def fake_generate(_request, prompt: str) -> str:
+        prompts.append(prompt)
+        import json
+
+        return json.dumps(
+            {
+                "title": "Tài liệu ôn đạo hàm",
+                "material": "Quy tắc và ví dụ về đạo hàm.",
+                "questions": generated_questions,
+            },
+        )
+
+    monkeypatch.setattr(learning_api, "_generate_text", fake_generate)
+    response = client.post(
+        "/learning/plans/study-pack",
+        headers={"X-Student-Token": token},
+        json={"plan_id": plan["id"], "task_indices": [1]},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "Tài liệu ôn đạo hàm"
+    assert data["plan_id"] == plan["id"]
+    assert data["task_indices"] == [1]
+    assert data["plan_subject"] == "Toán"
+    assert data["plan_goal"] == "Ôn đạo hàm"
+    assert len(data["quiz"]["questions"]) == 5
+    assert "Ứng dụng đạo hàm" in prompts[0]
+    assert "Quy tắc đạo hàm" not in prompts[0]
+    saved_quiz = store.get_quiz(
+        student_id,
+        data["quiz"]["id"],
+        include_answers=True,
+    )
+    assert saved_quiz is not None
+    assert saved_quiz["questions"][0]["correct_index"] == 1
+    history = client.get(
+        "/learning/plans/study-packs",
+        headers={"X-Student-Token": token},
+    )
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["material"] == "Quy tắc và ví dụ về đạo hàm."
+    assert "correct_index" not in history.json()[0]["quiz"]["questions"][0]
+    reopened_store = LearningStore(store.path)
+    assert reopened_store.list_plan_study_packs(student_id)[0]["id"] == data["id"]
+    assert client.get(
+        "/learning/plans/study-packs",
+        headers={"X-Student-Token": other_token},
+    ).json() == []
+
+    forbidden = client.post(
+        "/learning/plans/study-pack",
+        headers={"X-Student-Token": other_token},
+        json={"plan_id": plan["id"], "task_indices": [0]},
+    )
+    assert forbidden.status_code == 404
+
+    invalid_selection = client.post(
+        "/learning/plans/study-pack",
+        headers={"X-Student-Token": token},
+        json={"plan_id": plan["id"], "task_indices": [2]},
+    )
+    assert invalid_selection.status_code == 422

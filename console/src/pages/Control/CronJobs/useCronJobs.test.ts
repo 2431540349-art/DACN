@@ -249,6 +249,42 @@ describe("useCronJobs (#2250 + A#80724854 编辑/批量操作)", () => {
       expect(mockMessage.success).toHaveBeenCalledWith("Created successfully");
     });
 
+    it("createJobs inserts successful jobs and reports partial failures", async () => {
+      const createdJob = {
+        ...mockCronJobs[0],
+        id: "job-3",
+        name: "Study reminder",
+      };
+      mockApi.createCronJob
+        .mockResolvedValueOnce(createdJob)
+        .mockRejectedValueOnce(new Error("network error"));
+      const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { result } = renderHook(() => useCronJobs());
+
+      await vi.waitFor(() => {
+        expect(result.current.jobs).toHaveLength(2);
+      });
+
+      let outcome: { created: number; failed: number } | undefined;
+      await act(async () => {
+        outcome = await result.current.createJobs([
+          createdJob,
+          { ...createdJob, id: "", name: "Second reminder" },
+        ]);
+      });
+
+      expect(outcome).toEqual({ created: 1, failed: 1 });
+      expect(result.current.jobs[0].id).toBe("job-3");
+      expect(mockMessage.success).toHaveBeenCalledWith(
+        "cronJobs.studyPlanRemindersCreated",
+      );
+      expect(mockMessage.error).toHaveBeenCalledWith(
+        "cronJobs.studyPlanRemindersFailed",
+      );
+      expect(consoleSpy).toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
+
     it("executeNow 触发成功后不改变 job 列表", async () => {
       mockApi.triggerCronJob.mockResolvedValue(undefined);
 

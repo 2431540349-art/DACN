@@ -19,6 +19,7 @@ import {
   Plus,
   PanelsTopLeft,
   X,
+  Pin,
   Calendar as CalendarOutlined,
   ChevronLeft as LeftOutlined,
   Ellipsis as MoreOutlined,
@@ -37,6 +38,10 @@ import type {
   CronJobSpecOutput,
 } from "../../../api/types";
 import { requiresCronImportReview } from "../../../api/types";
+import {
+  learningTutorApi,
+  type StudyPlan,
+} from "../../../api/modules/learningTutor";
 import { useTranslation } from "react-i18next";
 import api from "../../../api";
 import {
@@ -100,6 +105,7 @@ function CronJobsPage() {
     jobs,
     loading,
     createJob,
+    createJobs,
     updateJob,
     deleteJob,
     toggleEnabled,
@@ -141,6 +147,16 @@ function CronJobsPage() {
   const [targetItems, setTargetItems] = useState<CronDispatchTargetItem[]>([]);
   const [targetChannels, setTargetChannels] = useState<string[]>(["console"]);
   const [targetsLoading, setTargetsLoading] = useState(false);
+  const [studyPlanPanelOpen, setStudyPlanPanelOpen] = useState(false);
+  const [studyPlans, setStudyPlans] = useState<StudyPlan[]>([]);
+  const [studyPlansLoading, setStudyPlansLoading] = useState(false);
+  const [studyPlansLoaded, setStudyPlansLoaded] = useState(false);
+  const [studyPlansError, setStudyPlansError] = useState("");
+  const [studyReminderTime, setStudyReminderTime] = useState("19:00");
+  const [selectedStudyReminderTarget, setSelectedStudyReminderTarget] =
+    useState("");
+  const [pinningPlanId, setPinningPlanId] = useState<string | null>(null);
+  const [studyReminderFeedback, setStudyReminderFeedback] = useState("");
 
   const isOneTimeJob = (job: CronJob): job is OneTimeCronJob =>
     job.schedule?.type === "once" && typeof job.schedule?.run_at === "string";
@@ -164,6 +180,14 @@ function CronJobsPage() {
       const res = await api.listCronDispatchTargets();
       setTargetItems(res?.items || []);
       setTargetChannels(res?.channels?.length ? res.channels : ["console"]);
+      const firstConsoleTarget = res?.items?.find(
+        (item) => item.channel === "console",
+      );
+      if (firstConsoleTarget) {
+        setSelectedStudyReminderTarget(
+          `${firstConsoleTarget.user_id}\u0000${firstConsoleTarget.session_id}`,
+        );
+      }
     } catch (error) {
       console.error("Failed to fetch cron dispatch targets", error);
       setTargetItems([]);
@@ -176,6 +200,142 @@ function CronJobsPage() {
   useEffect(() => {
     loadDispatchTargets();
   }, [loadDispatchTargets]);
+
+  useEffect(() => {
+    if (!jobs.some((job) => typeof job.meta?.learning_plan_id === "string")) {
+      return;
+    }
+    learningTutorApi
+      .plans()
+      .then((plans) => setStudyPlans(plans))
+      .catch((error) =>
+        console.error("Failed to load study plans for calendar", error),
+      );
+  }, [jobs]);
+
+  const consoleTargets = useMemo(
+    () => targetItems.filter((item) => item.channel === "console"),
+    [targetItems],
+  );
+  const studyReminderTarget =
+    consoleTargets.find(
+      (item) =>
+        `${item.user_id}\u0000${item.session_id}` ===
+        selectedStudyReminderTarget,
+    ) || consoleTargets[0];
+
+  const handleToggleStudyPlanPanel = async () => {
+    const shouldOpen = !studyPlanPanelOpen;
+    setStudyPlanPanelOpen(shouldOpen);
+    if (!shouldOpen || studyPlansLoaded || studyPlansLoading) return;
+
+    setStudyPlansLoading(true);
+    setStudyPlansError("");
+    try {
+      setStudyPlans(await learningTutorApi.plans());
+      setStudyPlansLoaded(true);
+    } catch (error) {
+      console.error("Failed to load study plans for reminders", error);
+      setStudyPlansError(t("cronJobs.studyPlansLoadFailed"));
+    } finally {
+      setStudyPlansLoading(false);
+    }
+  };
+
+  const getUpcomingUnpinnedTasks = (plan: StudyPlan) => {
+    const now = dayjs().tz(userTimezone);
+    return plan.tasks.flatMap((task, index) => {
+      const alreadyPinned = jobs.some(
+        (job) =>
+          job.meta?.learning_plan_id === plan.id &&
+          job.meta?.learning_task_index === index,
+      );
+      const runAt = dayjs.tz(
+        `${task.date}T${studyReminderTime}:00`,
+        userTimezone,
+      );
+      return !task.completed &&
+        !alreadyPinned &&
+        runAt.isValid() &&
+        runAt.isAfter(now)
+        ? [{ task, index, runAt }]
+        : [];
+    });
+  };
+
+  const handlePinStudyPlan = async (plan: StudyPlan) => {
+    if (!studyReminderTarget) return;
+
+    const tasks = getUpcomingUnpinnedTasks(plan);
+    if (tasks.length === 0) {
+      setStudyReminderFeedback(t("cronJobs.studyPlanNoUnpinnedSessions"));
+      return;
+    }
+
+    setPinningPlanId(plan.id);
+    setStudyReminderFeedback("");
+    try {
+      const result = await createJobs(
+        tasks.map(({ task, index, runAt }) => ({
+          id: "",
+          name: `Ôn tập: ${plan.subject} - ${task.title}`,
+          enabled: true,
+          schedule: {
+            type: "once",
+            run_at: runAt.format("YYYY-MM-DDTHH:mm:ss"),
+            timezone: userTimezone,
+          },
+          task_type: "text",
+          text: `Đến giờ học ${plan.subject}: ${task.title}\n${task.focus}`,
+          dispatch: {
+            type: "channel",
+            channel: "console",
+            target: {
+              user_id: studyReminderTarget.user_id,
+              session_id: studyReminderTarget.session_id,
+            },
+            mode: "final",
+            silent: false,
+          },
+          meta: {
+            learning_plan_id: plan.id,
+            learning_task_index: index,
+          },
+        })),
+      );
+      setStudyReminderFeedback(
+        result.failed
+          ? t("cronJobs.studyPlanRemindersResult", {
+              created: result.created,
+              failed: result.failed,
+            })
+          : t("cronJobs.studyPlanRemindersCreated", {
+              count: result.created,
+            }),
+      );
+    } finally {
+      setPinningPlanId(null);
+    }
+  };
+
+  const handleToggleStudyTask = async (
+    planId: string,
+    taskIndex: number,
+    completed: boolean,
+  ) => {
+    try {
+      const updatedPlan = await learningTutorApi.completeTask(
+        planId,
+        taskIndex,
+        completed,
+      );
+      setStudyPlans((current) =>
+        current.map((plan) => (plan.id === planId ? updatedPlan : plan)),
+      );
+    } catch (error) {
+      console.error("Failed to update study task completion", error);
+    }
+  };
 
   const handleCreate = () => {
     setEditingJob(null);
@@ -669,6 +829,16 @@ function CronJobsPage() {
               </Button>
             </motion.div>
             <Button
+              data-press
+              icon={<Pin size={16} />}
+              onClick={() => void handleToggleStudyPlanPanel()}
+              aria-expanded={studyPlanPanelOpen}
+            >
+              {studyPlanPanelOpen
+                ? t("cronJobs.hideStudyPlanReminders")
+                : t("cronJobs.pinStudyPlan")}
+            </Button>
+            <Button
               type="primary"
               data-press
               icon={<Plus size={16} />}
@@ -725,6 +895,111 @@ function CronJobsPage() {
           </button>
         </div>
       </div>
+
+      {studyPlanPanelOpen && (
+        <section className={styles.studyPlanReminderPanel}>
+          <div className={styles.studyPlanReminderHeader}>
+            <div>
+              <h2>{t("cronJobs.studyPlanRemindersTitle")}</h2>
+              <p>{t("cronJobs.studyPlanRemindersDescription")}</p>
+            </div>
+            <label className={styles.studyPlanReminderTime}>
+              {t("cronJobs.studyPlanReminderTime")}
+              <input
+                type="time"
+                value={studyReminderTime}
+                onChange={(event) => {
+                  setStudyReminderTime(event.target.value);
+                  setStudyReminderFeedback("");
+                }}
+              />
+            </label>
+          </div>
+          {consoleTargets.length > 1 && (
+            <label className={styles.studyPlanReminderTarget}>
+              {t("cronJobs.studyPlanReminderTarget")}
+              <select
+                value={selectedStudyReminderTarget}
+                onChange={(event) =>
+                  setSelectedStudyReminderTarget(event.target.value)
+                }
+              >
+                {consoleTargets.map((target) => {
+                  const key = `${target.user_id}\u0000${target.session_id}`;
+                  return (
+                    <option key={key} value={key}>
+                      {target.user_id} · {target.session_id}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+          )}
+          {studyReminderFeedback && (
+            <p className={styles.studyPlanReminderFeedback} role="status">
+              {studyReminderFeedback}
+            </p>
+          )}
+          {studyPlansLoading ? (
+            <p>{t("cronJobs.studyPlansLoading")}</p>
+          ) : studyPlansError ? (
+            <p className={styles.studyPlanReminderError} role="alert">
+              {studyPlansError}
+            </p>
+          ) : studyPlans.length === 0 ? (
+            <p>{t("cronJobs.studyPlansEmpty")}</p>
+          ) : (
+            <div className={styles.studyPlanReminderList}>
+              {studyPlans.map((plan) => {
+                const pendingTasks = getUpcomingUnpinnedTasks(plan);
+                const pinning = pinningPlanId === plan.id;
+                return (
+                  <article
+                    className={styles.studyPlanReminderItem}
+                    key={plan.id}
+                  >
+                    <div>
+                      <strong>
+                        {plan.subject} · {t("cronJobs.studyPlanGrade", {
+                          grade: plan.grade,
+                        })}
+                      </strong>
+                      <p>{plan.goal}</p>
+                      <small>
+                        {t("cronJobs.studyPlanSessionsAvailable", {
+                          count: pendingTasks.length,
+                        })}
+                      </small>
+                    </div>
+                    <Button
+                      type="primary"
+                      disabled={
+                        pinning ||
+                        !studyReminderTarget ||
+                        pendingTasks.length === 0
+                      }
+                      loading={pinning}
+                      onClick={() => void handlePinStudyPlan(plan)}
+                    >
+                      {pinning
+                        ? t("cronJobs.studyPlanPinning")
+                        : t("cronJobs.studyPlanPinAction")}
+                    </Button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          {!studyPlansLoading &&
+            !studyPlansError &&
+            studyPlans.length > 0 &&
+            !studyReminderTarget && (
+              <p className={styles.studyPlanReminderError} role="alert">
+                {t("cronJobs.studyPlanReminderTargetMissing")}
+              </p>
+            )}
+        </section>
+      )}
 
       {viewMode === "list" ? (
         isMobile ? (
@@ -908,6 +1183,21 @@ function CronJobsPage() {
               const isToday = day.isSame(dayjs().tz(userTimezone), "day");
               const visibleEvents = dayEvents.slice(0, 3);
               const hiddenCount = Math.max(dayEvents.length - 3, 0);
+              const learningItems = dayEvents.flatMap(({ job, runAtInUserTimezone }) => {
+                const planId =
+                  typeof job.meta?.learning_plan_id === "string"
+                    ? job.meta.learning_plan_id
+                    : null;
+                const taskIndex =
+                  typeof job.meta?.learning_task_index === "number"
+                    ? job.meta.learning_task_index
+                    : null;
+                if (!planId || taskIndex === null) return [];
+                const plan = studyPlans.find((item) => item.id === planId);
+                const task = plan?.tasks[taskIndex];
+                if (!plan || !task) return [];
+                return [{ plan, task, taskIndex, runAtInUserTimezone }];
+              });
               const popoverContent = (
                 <div className={styles.dayJobPopover}>
                   <div className={styles.dayJobPopoverHeader}>
@@ -943,6 +1233,43 @@ function CronJobsPage() {
                       </button>
                     ))}
                   </div>
+                  {learningItems.length > 0 && (
+                    <div className={styles.studyCalendarList}>
+                      {learningItems.map(
+                        ({ plan, task, taskIndex, runAtInUserTimezone }) => (
+                          <div
+                            key={`${plan.id}-${taskIndex}`}
+                            className={styles.studyCalendarItem}
+                          >
+                            <label className={styles.studyCalendarComplete}>
+                              <input
+                                type="checkbox"
+                                checked={task.completed}
+                                onChange={(event) =>
+                                  void handleToggleStudyTask(
+                                    plan.id,
+                                    taskIndex,
+                                    event.target.checked,
+                                  )
+                                }
+                              />
+                              <span>
+                                {t("cronJobs.studyCalendarCompleted")}
+                              </span>
+                            </label>
+                            <div className={styles.studyCalendarTime}>
+                              {runAtInUserTimezone.format("HH:mm")} ·{" "}
+                              {plan.subject} · {task.minutes}{" "}
+                              {t("cronJobs.studyCalendarMinutes")}
+                            </div>
+                            <strong>{task.title}</strong>
+                            <span>{task.focus}</span>
+                            {task.activity && <small>{task.activity}</small>}
+                          </div>
+                        ),
+                      )}
+                    </div>
+                  )}
                 </div>
               );
               return (
@@ -952,7 +1279,26 @@ function CronJobsPage() {
                     !isCurrentMonth ? styles.calendarCellMuted : ""
                   } ${isToday ? styles.calendarCellToday : ""}`}
                 >
-                  <div className={styles.calendarCellDate}>{day.date()}</div>
+                  <Popover
+                    trigger="click"
+                    placement="rightTop"
+                    open={activePopoverDate === dateKey}
+                    onOpenChange={(open) =>
+                      setActivePopoverDate(open ? dateKey : null)
+                    }
+                    overlayClassName={styles.dayJobPopoverOverlay}
+                    content={popoverContent}
+                  >
+                    <button
+                      type="button"
+                      className={styles.calendarCellDate}
+                      aria-label={t("cronJobs.calendarDayListTitle", {
+                        date: day.format("YYYY-MM-DD"),
+                      })}
+                    >
+                      {day.date()}
+                    </button>
+                  </Popover>
                   <div className={styles.calendarEvents}>
                     {visibleEvents.map(({ job, runAtInUserTimezone }) => (
                       <button
@@ -964,7 +1310,15 @@ function CronJobsPage() {
                         title={`${runAtInUserTimezone.format("HH:mm")} ${
                           job.name
                         }`}
-                        onClick={() => handleEdit(job)}
+                        onClick={() => {
+                          if (
+                            typeof job.meta?.learning_plan_id === "string"
+                          ) {
+                            setActivePopoverDate(dateKey);
+                          } else {
+                            handleEdit(job);
+                          }
+                        }}
                       >
                         <span className={styles.calendarEventDot} />
                         <span className={styles.calendarEventText}>

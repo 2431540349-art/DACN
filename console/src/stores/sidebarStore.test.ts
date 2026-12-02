@@ -23,6 +23,7 @@ describe("sidebarStore", () => {
       "core.agent-config",
       "core.models",
       "core.marketplace",
+      "core.learning-tutor",
       "core.learning-ask",
       "core.learning-explain",
       "core.learning-practice",
@@ -50,6 +51,22 @@ describe("sidebarStore", () => {
     expect(
       JSON.parse(localStorage.getItem(FOCUS_ITEMS_STORAGE_KEY) || "[]"),
     ).toEqual(["core.files", "core.marketplace", "plugin.example"]);
+  });
+
+  it("does not allow learning shortcuts to be removed from the sidebar", () => {
+    useSidebarStore
+      .getState()
+      .setSidebarItemsVisible(
+        ["core.learning-ask", "core.learning-explain"],
+        false,
+      );
+
+    expect(useSidebarStore.getState().focusItemIds).toContain(
+      "core.learning-ask",
+    );
+    expect(useSidebarStore.getState().focusItemIds).toContain(
+      "core.learning-explain",
+    );
   });
 
   it("restores the default sidebar items", () => {

@@ -194,6 +194,36 @@ export function useCronJobs() {
     }
   };
 
+  const createJobs = async (values: CronJob[]) => {
+    const createdJobs: CronJob[] = [];
+    let failed = 0;
+
+    for (const value of values) {
+      try {
+        createdJobs.push((await api.createCronJob(value)) as CronJob);
+      } catch (error) {
+        failed += 1;
+        console.error(`Failed to create cron job "${value.name}"`, error);
+      }
+    }
+
+    if (createdJobs.length > 0) {
+      setJobs((prev) => [...createdJobs, ...prev]);
+      message.success(
+        t("cronJobs.studyPlanRemindersCreated", {
+          count: createdJobs.length,
+        }),
+      );
+    }
+    if (failed > 0) {
+      message.error(
+        t("cronJobs.studyPlanRemindersFailed", { count: failed }),
+      );
+    }
+
+    return { created: createdJobs.length, failed };
+  };
+
   const updateJob = async (
     jobId: string,
     values: CronJob,
@@ -328,6 +358,7 @@ export function useCronJobs() {
     jobs,
     loading,
     createJob,
+    createJobs,
     updateJob,
     deleteJob,
     toggleEnabled,

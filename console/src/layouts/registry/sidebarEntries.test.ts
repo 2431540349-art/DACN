@@ -40,7 +40,7 @@ describe("partitionSidebarEntries", () => {
     ]);
   });
 
-  it("keeps only inbox visible without preferences", () => {
+  it("keeps inbox and learning shortcuts visible without preferences", () => {
     const items: TreeMenuItem[] = [
       {
         id: "core.inbox",
@@ -52,13 +52,23 @@ describe("partitionSidebarEntries", () => {
         location: "primary.agentScoped",
         label: "Marketplace",
       },
+      {
+        id: "core.learning-ask",
+        location: "primary.agentScoped",
+        label: "Ask",
+      },
+      {
+        id: "core.learning-explain",
+        location: "primary.agentScoped",
+        label: "Explain",
+      },
     ];
 
     expect(
       filterSidebarMenuItems(items, new Set(), new Set()).map(
         (item) => item.id,
       ),
-    ).toEqual(["core.inbox"]);
+    ).toEqual(["core.inbox", "core.learning-ask", "core.learning-explain"]);
   });
 
   it("deduplicates a plugin while preserving first-seen order", () => {

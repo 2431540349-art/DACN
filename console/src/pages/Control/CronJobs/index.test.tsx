@@ -33,6 +33,10 @@ const mockApi = vi.hoisted(() => ({
   listCronDispatchTargets: vi.fn(),
   getCronJobHistory: vi.fn(),
 }));
+const mockLearningTutorApi = vi.hoisted(() => ({
+  plans: vi.fn(),
+  completeTask: vi.fn(),
+}));
 // Capture what the page passes to its child components so tests can
 // drive the handlers (table column actions, drawer submit, template use).
 const mockForm = vi.hoisted(() => ({
@@ -66,6 +70,10 @@ vi.mock("react-i18next", () => ({
 
 vi.mock("../../../api", () => ({
   default: mockApi,
+}));
+
+vi.mock("../../../api/modules/learningTutor", () => ({
+  learningTutorApi: mockLearningTutorApi,
 }));
 
 vi.mock("./components", () => ({
@@ -125,7 +133,24 @@ vi.mock("@agentscope-ai/design", async () => {
         ))}
       </select>
     ),
-    Popover: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    Popover: ({
+      children,
+      content,
+      open,
+      onOpenChange,
+    }: {
+      children?: React.ReactNode;
+      content?: React.ReactNode;
+      open?: boolean;
+      onOpenChange?: (open: boolean) => void;
+    }) => (
+      <span
+        onClick={() => onOpenChange?.(!open)}
+      >
+        {children}
+        {open ? content : null}
+      </span>
+    ),
     Form: Object.assign(
       ({ children }: { children?: React.ReactNode }) => <form>{children}</form>,
       { useForm: () => [mockForm] },
@@ -211,6 +236,8 @@ beforeEach(() => {
     channels: ["console"],
   });
   mockApi.getCronJobHistory.mockResolvedValue([]);
+  mockLearningTutorApi.plans.mockResolvedValue([]);
+  mockLearningTutorApi.completeTask.mockResolvedValue(undefined);
   capturedColumns.handlers = null;
   capturedDrawer.props = null;
   capturedTemplate.props = null;
@@ -277,6 +304,67 @@ describe("CronJobsPage", () => {
     });
   });
 
+  it("shows pinned study task details and completion state in the calendar", async () => {
+    const studyDate = dayjs().add(1, "day").format("YYYY-MM-DD");
+    const plan = {
+      id: "plan-1",
+      subject: "Toán",
+      grade: 10,
+      goal: "Ôn hàm số",
+      created_at: 1,
+      tasks: [
+        {
+          date: studyDate,
+          title: "Hàm số bậc hai",
+          focus: "Đỉnh và trục đối xứng",
+          activity: "Giải 5 bài",
+          minutes: 30,
+          completed: false,
+          completed_at: null,
+        },
+      ],
+    };
+    const studyJob = {
+      ...oneTimeJob,
+      id: "study-job",
+      name: "Ôn tập: Toán - Hàm số bậc hai",
+      meta: {
+        learning_plan_id: "plan-1",
+        learning_task_index: 0,
+      },
+    };
+    mockLearningTutorApi.plans.mockResolvedValue([plan]);
+    mockLearningTutorApi.completeTask.mockResolvedValue({
+      ...plan,
+      tasks: [{ ...plan.tasks[0], completed: true, completed_at: 2 }],
+    });
+    mockHookReturn({ jobs: [studyJob] });
+
+    renderWithProviders(<CronJobsPage />);
+    fireEvent.click(screen.getByTitle("cronJobs.calendarView"));
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `cronJobs.calendarDayListTitle:${JSON.stringify({
+          date: studyDate,
+        })}`,
+      }),
+    );
+
+    expect(await screen.findByText("Hàm số bậc hai")).toBeTruthy();
+    expect(screen.getByText("Đỉnh và trục đối xứng")).toBeTruthy();
+    const checkbox = screen.getByRole("checkbox");
+    fireEvent.click(checkbox);
+
+    await waitFor(() =>
+      expect(mockLearningTutorApi.completeTask).toHaveBeenCalledWith(
+        "plan-1",
+        0,
+        true,
+      ),
+    );
+  });
+
   it("renders repeating once-jobs across the month with count limits", async () => {
     mockHookReturn({ jobs: [repeatingJob] });
     renderWithProviders(<CronJobsPage />);
@@ -339,6 +427,99 @@ describe("CronJobsPage", () => {
     await waitFor(() => {
       expect(screen.getByTestId("template-modal")).toBeTruthy();
     });
+  });
+
+  it("creates one-time reminders for upcoming unfinished plan sessions", async () => {
+      const planId = "plan-1";
+      const futureDate = dayjs().add(2, "day").format("YYYY-MM-DD");
+      const pastDate = dayjs().subtract(1, "day").format("YYYY-MM-DD");
+      mockApi.listCronDispatchTargets.mockResolvedValue({
+        items: [
+          { channel: "console", user_id: "student-1", session_id: "chat-1" },
+        ],
+        channels: ["console"],
+      });
+      mockLearningTutorApi.plans.mockResolvedValue([
+        {
+          id: planId,
+          subject: "Toán",
+          grade: 10,
+          goal: "Ôn hàm số",
+          created_at: 1,
+          tasks: [
+            {
+              date: futureDate,
+              title: "Buổi mới",
+              focus: "Hàm số bậc hai",
+              activity: "Luyện tập",
+              minutes: 30,
+              completed: false,
+              completed_at: null,
+            },
+            {
+              date: futureDate,
+              title: "Buổi đã xong",
+              focus: "Đồ thị",
+              activity: "Ôn tập",
+              minutes: 30,
+              completed: true,
+              completed_at: 1,
+            },
+            {
+              date: pastDate,
+              title: "Buổi đã qua",
+              focus: "Phương trình",
+              activity: "Ôn tập",
+              minutes: 30,
+              completed: false,
+              completed_at: null,
+            },
+            {
+              date: futureDate,
+              title: "Buổi đã ghim",
+              focus: "Bất phương trình",
+              activity: "Ôn tập",
+              minutes: 30,
+              completed: false,
+              completed_at: null,
+            },
+          ],
+        },
+      ]);
+      const createJobs = vi.fn().mockResolvedValue({ created: 1, failed: 0 });
+      mockHookReturn({
+        jobs: [
+          {
+            ...oneTimeJob,
+            meta: { learning_plan_id: planId, learning_task_index: 3 },
+          },
+        ],
+        createJobs,
+      });
+      renderWithProviders(<CronJobsPage />);
+
+      fireEvent.click(await screen.findByText("cronJobs.pinStudyPlan"));
+      await screen.findByText("Ôn hàm số");
+      fireEvent.click(screen.getByText("cronJobs.studyPlanPinAction"));
+
+      await waitFor(() => expect(createJobs).toHaveBeenCalledTimes(1));
+      const reminders = createJobs.mock.calls[0][0];
+      expect(reminders).toHaveLength(1);
+      expect(reminders[0]).toMatchObject({
+        name: "Ôn tập: Toán - Buổi mới",
+        enabled: true,
+        schedule: {
+          type: "once",
+          run_at: `${futureDate}T19:00:00`,
+          timezone: "UTC",
+        },
+        task_type: "text",
+        dispatch: {
+          channel: "console",
+          target: { user_id: "student-1", session_id: "chat-1" },
+        },
+        meta: { learning_plan_id: planId, learning_task_index: 0 },
+      });
   });
 
   it("renders the mobile card list when the viewport is narrow", async () => {

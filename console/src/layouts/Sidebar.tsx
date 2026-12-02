@@ -91,10 +91,12 @@ const TOOLS_MODE_KEY = "qwenpaw_sidebar_tools_mode";
 const TOOLS_LAST_OPEN_MODE_KEY = "qwenpaw_sidebar_tools_last_open_mode";
 function readToolsMode(): number {
   try {
-    const value = Number(localStorage.getItem(TOOLS_MODE_KEY));
-    return [0, 1, 2].includes(value) ? value : 0;
+    const storedValue = localStorage.getItem(TOOLS_MODE_KEY);
+    if (storedValue === null) return 1;
+    const value = Number(storedValue);
+    return [0, 1, 2].includes(value) ? value : 1;
   } catch {
-    return 0;
+    return 1;
   }
 }
 function readLastOpenToolsMode(): number {
@@ -965,6 +967,18 @@ export default function Sidebar({
                   </motion.div>
                 )}
               </AnimatePresence>
+              {!toolsOpen && (
+                <div
+                  aria-label={t("sidebar.learningShortcuts", "Learning shortcuts")}
+                  className={skin.navGrid}
+                >
+                  {selectedFlatNav
+                    .filter((entry) => entry.key.startsWith("core.learning-"))
+                    .map((entry) => (
+                      <div key={entry.key}>{renderNavItem(entry)}</div>
+                    ))}
+                </div>
+              )}
             </InteractiveCard>
             <button
               type="button"

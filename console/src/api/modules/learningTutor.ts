@@ -49,6 +49,19 @@ export interface StudyPlan {
   created_at: number;
 }
 
+export interface PlanStudyPack {
+  id: string;
+  plan_id: string;
+  task_indices: number[];
+  plan_subject: string;
+  plan_grade: number;
+  plan_goal: string;
+  title: string;
+  material: string;
+  quiz: TutorQuiz;
+  created_at: number;
+}
+
 export interface StudyProgress {
   subject: string;
   topic: string;
@@ -68,6 +81,24 @@ export interface LearningHistoryItem {
   response: string;
   created_at: number;
   sources: { title: string; excerpt: string }[];
+}
+
+export interface ChatReviewArticle {
+  id: string;
+  chat_id: string;
+  message_id: string;
+  day: string;
+  question: string;
+  article: string;
+  asked_at: number;
+  created_at: number;
+}
+
+export interface ChatReviewQuestion {
+  chat_id: string;
+  message_id: string;
+  asked_at: string;
+  question: string;
 }
 
 async function call<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -94,6 +125,14 @@ async function call<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const learningTutorApi = {
   me: () => call<StudentAccount>("/learning/auth/me"),
+  syncReviewArticles: (
+    day: string,
+    questions: ChatReviewQuestion[],
+  ) =>
+    call<{ day: string; articles: ChatReviewArticle[] }>(
+      "/learning/review-articles",
+      { method: "POST", body: JSON.stringify({ day, questions }) },
+    ),
   ask: (input: {
     question: string;
     subject: string;
@@ -148,6 +187,15 @@ export const learningTutorApi = {
       body: JSON.stringify({ answers }),
     }),
   plans: () => call<StudyPlan[]>("/learning/plans"),
+  planStudyPacks: () => call<PlanStudyPack[]>("/learning/plans/study-packs"),
+  createPlanStudyPack: (input: {
+    plan_id: string;
+    task_indices: number[];
+  }) =>
+    call<PlanStudyPack>("/learning/plans/study-pack", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
   createPlan: (input: {
     subject: string;
     grade: number;

@@ -105,6 +105,22 @@ class LearningStore:
                 );
                 CREATE INDEX IF NOT EXISTS learning_history_owner
                     ON learning_history(student_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS learning_review_articles (
+                    id TEXT PRIMARY KEY,
+                    student_id TEXT NOT NULL REFERENCES learning_students(id)
+                        ON DELETE CASCADE,
+                    source_key TEXT NOT NULL,
+                    chat_id TEXT NOT NULL,
+                    message_id TEXT NOT NULL,
+                    day TEXT NOT NULL,
+                    question TEXT NOT NULL,
+                    article TEXT NOT NULL,
+                    asked_at INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    UNIQUE(student_id, source_key)
+                );
+                CREATE INDEX IF NOT EXISTS learning_review_articles_day
+                    ON learning_review_articles(student_id, day, asked_at);
                 CREATE TABLE IF NOT EXISTS learning_quizzes (
                     id TEXT PRIMARY KEY,
                     student_id TEXT NOT NULL REFERENCES learning_students(id)
@@ -141,6 +157,21 @@ class LearningStore:
                 );
                 CREATE INDEX IF NOT EXISTS learning_plans_owner
                     ON learning_plans(student_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS learning_plan_study_packs (
+                    id TEXT PRIMARY KEY,
+                    student_id TEXT NOT NULL REFERENCES learning_students(id)
+                        ON DELETE CASCADE,
+                    plan_id TEXT NOT NULL REFERENCES learning_plans(id)
+                        ON DELETE CASCADE,
+                    quiz_id TEXT NOT NULL REFERENCES learning_quizzes(id)
+                        ON DELETE CASCADE,
+                    task_indices_json TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    material TEXT NOT NULL,
+                    created_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS learning_plan_study_packs_owner
+                    ON learning_plan_study_packs(student_id, created_at DESC);
                 """,
             )
         try:
@@ -474,6 +505,109 @@ class LearningStore:
             for row in rows
         ]
 
+    @staticmethod
+    def _review_source_key(chat_id: str, message_id: str) -> str:
+        return hashlib.sha256(
+            f"{chat_id}\0{message_id}".encode("utf-8"),
+        ).hexdigest()
+
+    @staticmethod
+    def _review_article_from_row(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "chat_id": str(row["chat_id"]),
+            "message_id": str(row["message_id"]),
+            "day": str(row["day"]),
+            "question": str(row["question"]),
+            "article": str(row["article"]),
+            "asked_at": int(row["asked_at"]),
+            "created_at": int(row["created_at"]),
+        }
+
+    def get_review_article(
+        self,
+        student_id: str,
+        chat_id: str,
+        message_id: str,
+    ) -> dict[str, Any] | None:
+        source_key = self._review_source_key(chat_id, message_id)
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT id, chat_id, message_id, day, question, article,
+                       asked_at, created_at
+                FROM learning_review_articles
+                WHERE student_id = ? AND source_key = ?
+                """,
+                (student_id, source_key),
+            ).fetchone()
+        return self._review_article_from_row(row) if row is not None else None
+
+    def save_review_article(
+        self,
+        student_id: str,
+        chat_id: str,
+        message_id: str,
+        day: str,
+        question: str,
+        article: str,
+        asked_at: int,
+    ) -> dict[str, Any]:
+        source_key = self._review_source_key(chat_id, message_id)
+        article_id = uuid.uuid4().hex
+        created_at = _now()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO learning_review_articles(
+                    id, student_id, source_key, chat_id, message_id, day,
+                    question, article, asked_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    article_id,
+                    student_id,
+                    source_key,
+                    chat_id,
+                    message_id,
+                    day,
+                    question,
+                    article,
+                    asked_at,
+                    created_at,
+                ),
+            )
+            row = connection.execute(
+                """
+                SELECT id, chat_id, message_id, day, question, article,
+                       asked_at, created_at
+                FROM learning_review_articles
+                WHERE student_id = ? AND source_key = ?
+                """,
+                (student_id, source_key),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Could not save the review article.")
+        return self._review_article_from_row(row)
+
+    def list_review_articles(
+        self,
+        student_id: str,
+        day: str,
+    ) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT id, chat_id, message_id, day, question, article,
+                       asked_at, created_at
+                FROM learning_review_articles
+                WHERE student_id = ? AND day = ?
+                ORDER BY asked_at ASC, created_at ASC
+                """,
+                (student_id, day),
+            ).fetchall()
+        return [self._review_article_from_row(row) for row in rows]
+
     def create_quiz(
         self,
         student_id: str,
@@ -669,6 +803,170 @@ class LearningStore:
             }
             for row in rows
         ]
+
+    def get_plan(
+        self,
+        student_id: str,
+        plan_id: str,
+    ) -> dict[str, Any] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                """
+                SELECT id, subject, grade, goal, plan_json, created_at
+                FROM learning_plans
+                WHERE student_id = ? AND id = ?
+                """,
+                (student_id, plan_id),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": str(row["id"]),
+            "subject": str(row["subject"]),
+            "grade": int(row["grade"]),
+            "goal": str(row["goal"]),
+            "tasks": json.loads(str(row["plan_json"])),
+            "created_at": int(row["created_at"]),
+        }
+
+    def create_plan_study_pack(
+        self,
+        student_id: str,
+        plan_id: str,
+        task_indices: list[int],
+        title: str,
+        material: str,
+        subject: str,
+        topic: str,
+        grade: int,
+        difficulty: str,
+        questions: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        pack_id = uuid.uuid4().hex
+        quiz_id = uuid.uuid4().hex
+        created_at = _now()
+        with self._connect() as connection:
+            plan = connection.execute(
+                """
+                SELECT subject, grade, goal FROM learning_plans
+                WHERE student_id = ? AND id = ?
+                """,
+                (student_id, plan_id),
+            ).fetchone()
+            if plan is None:
+                return None
+            connection.execute(
+                """
+                INSERT INTO learning_quizzes(
+                    id, student_id, subject, topic, grade, difficulty,
+                    questions_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    quiz_id,
+                    student_id,
+                    subject,
+                    topic,
+                    grade,
+                    difficulty,
+                    json.dumps(questions, ensure_ascii=False),
+                    created_at,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO learning_plan_study_packs(
+                    id, student_id, plan_id, quiz_id, task_indices_json,
+                    title, material, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    pack_id,
+                    student_id,
+                    plan_id,
+                    quiz_id,
+                    json.dumps(task_indices),
+                    title,
+                    material,
+                    created_at,
+                ),
+            )
+        return {
+            "id": pack_id,
+            "plan_id": plan_id,
+            "task_indices": task_indices,
+            "plan_subject": str(plan["subject"]),
+            "plan_grade": int(plan["grade"]),
+            "plan_goal": str(plan["goal"]),
+            "title": title,
+            "material": material,
+            "quiz": {
+                "id": quiz_id,
+                "subject": subject,
+                "topic": topic,
+                "grade": grade,
+                "difficulty": difficulty,
+                "questions": [
+                    {"prompt": question["prompt"], "options": question["options"]}
+                    for question in questions
+                ],
+            },
+            "created_at": created_at,
+        }
+
+    def list_plan_study_packs(self, student_id: str) -> list[dict[str, Any]]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT p.id, p.plan_id, p.task_indices_json, p.title,
+                       p.material, p.created_at,
+                       q.id AS quiz_id, q.subject, q.topic, q.grade,
+                       q.difficulty, q.questions_json,
+                       plan.subject AS plan_subject,
+                       plan.grade AS plan_grade,
+                       plan.goal AS plan_goal
+                FROM learning_plan_study_packs AS p
+                JOIN learning_quizzes AS q
+                    ON q.id = p.quiz_id AND q.student_id = p.student_id
+                JOIN learning_plans AS plan
+                    ON plan.id = p.plan_id AND plan.student_id = p.student_id
+                WHERE p.student_id = ?
+                ORDER BY p.created_at DESC
+                LIMIT 50
+                """,
+                (student_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            questions = json.loads(str(row["questions_json"]))
+            result.append(
+                {
+                    "id": str(row["id"]),
+                    "plan_id": str(row["plan_id"]),
+                    "task_indices": json.loads(str(row["task_indices_json"])),
+                    "plan_subject": str(row["plan_subject"]),
+                    "plan_grade": int(row["plan_grade"]),
+                    "plan_goal": str(row["plan_goal"]),
+                    "title": str(row["title"]),
+                    "material": str(row["material"]),
+                    "quiz": {
+                        "id": str(row["quiz_id"]),
+                        "subject": str(row["subject"]),
+                        "topic": str(row["topic"]),
+                        "grade": int(row["grade"]),
+                        "difficulty": str(row["difficulty"]),
+                        "questions": [
+                            {
+                                "prompt": question["prompt"],
+                                "options": question["options"],
+                            }
+                            for question in questions
+                        ],
+                    },
+                    "created_at": int(row["created_at"]),
+                },
+            )
+        return result
 
     def set_plan_task_completed(
         self,

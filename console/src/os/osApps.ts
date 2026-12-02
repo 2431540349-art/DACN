@@ -24,6 +24,7 @@ import {
   Network,
   Bot,
   BarChart3,
+  GraduationCap,
   type LucideIcon,
 } from "lucide-react";
 import type { MenuItem } from "../plugins/registry/types";
@@ -192,6 +193,17 @@ export const OS_APPS: OsAppDef[] = [
     defaultH: 600,
     minW: 900,
     minH: 520,
+  },
+  {
+    routeId: "core.learning-tutor",
+    labelKey: "nav.learningTutor",
+    fallback: "Learning",
+    Icon: GraduationCap,
+    accent: "#8b5cf6",
+    defaultW: 1180,
+    defaultH: 720,
+    minW: 760,
+    minH: 480,
   },
 ];
 
